@@ -9,6 +9,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   python-validation:
     name: Validate Python notebooks
@@ -23,13 +26,23 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install validation tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyyaml ruff
+
       - name: Validate Python syntax
         run: python -m compileall -q notebooks
 
+      - name: Lint Python code
+        run: ruff check notebooks
+
       - name: Validate workflow YAML
         run: |
-          python -m pip install pyyaml
           python -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))"
+
+      - name: Validate GitHub Actions workflow
+        uses: raven-actions/actionlint@v2
 
       - name: Validation completed
         run: echo "BookingPulse CI validation passed."
