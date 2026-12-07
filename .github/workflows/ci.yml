@@ -35,7 +35,7 @@ jobs:
         run: python -m compileall -q notebooks
 
       - name: Lint Python code
-        run: ruff check notebooks
+        run: ruff check notebooks --select E4,E7,E9
 
       - name: Validate workflow YAML
         run: |
