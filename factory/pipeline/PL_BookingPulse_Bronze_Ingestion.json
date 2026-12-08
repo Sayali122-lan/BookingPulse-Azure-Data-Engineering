@@ -1,0 +1,221 @@
+{
+	"name": "PL_BookingPulse_Bronze_Ingestion",
+	"properties": {
+		"activities": [
+			{
+				"name": "Copy_BookingPulse_CSV",
+				"type": "Copy",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 2,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "DelimitedTextSource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": true,
+							"enablePartitionDiscovery": false
+						},
+						"formatSettings": {
+							"type": "DelimitedTextReadSettings"
+						}
+					},
+					"sink": {
+						"type": "DelimitedTextSink",
+						"storeSettings": {
+							"type": "AzureBlobFSWriteSettings"
+						},
+						"formatSettings": {
+							"type": "DelimitedTextWriteSettings",
+							"quoteAllText": true,
+							"fileExtension": ".txt"
+						}
+					},
+					"enableStaging": false,
+					"translator": {
+						"type": "TabularTranslator",
+						"typeConversion": true,
+						"typeConversionSettings": {
+							"allowDataTruncation": true,
+							"treatBooleanAsNumber": false
+						}
+					}
+				},
+				"inputs": [
+					{
+						"referenceName": "DS_BookingPulse_Landing_CSV",
+						"type": "DatasetReference",
+						"parameters": {
+							"p_fileName": {
+								"value": "@pipeline().parameters.p_sourceFileName",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "DS_BookingPulse_Bronze_CSV",
+						"type": "DatasetReference",
+						"parameters": {
+							"p_fileName": {
+								"value": "@pipeline().parameters.p_destinationFileName",
+								"type": "Expression"
+							}
+						}
+					}
+				]
+			},
+			{
+				"name": "Fail_Bronze_Ingestion",
+				"type": "Fail",
+				"dependsOn": [
+					{
+						"activity": "Copy_BookingPulse_CSV",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"message": "BookingPulse Bronze CSV ingestion failed. Check the Copy Data activity error details in ADF Monitor",
+					"errorCode": "BRONZE_INGESTION_FAILED"
+				}
+			},
+			{
+				"name": "Get_Bronze_File_Metadata",
+				"type": "GetMetadata",
+				"dependsOn": [
+					{
+						"activity": "Copy_BookingPulse_CSV",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "DS_BookingPulse_Bronze_CSV",
+						"type": "DatasetReference",
+						"parameters": {
+							"p_fileName": "bookingpulse_hotel_bookings_100k_INR.csv"
+						}
+					},
+					"fieldList": [
+						"exists"
+					],
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"recursive": true,
+						"enablePartitionDiscovery": false
+					},
+					"formatSettings": {
+						"type": "DelimitedTextReadSettings"
+					}
+				}
+			},
+			{
+				"name": "Validate_Bronze_File_Exists",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "Get_Bronze_File_Metadata",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@activity('Get_Bronze_File_Metadata').output.exists",
+						"type": "Expression"
+					},
+					"ifFalseActivities": [
+						{
+							"name": "Fail_Bronze_File_Missing",
+							"type": "Fail",
+							"dependsOn": [
+								{
+									"activity": "Set_Bronze_Failed_Status",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"message": "BookingPulse Bronze CSV file does not exist in ADLS Gen2 bronze_adf folder.",
+								"errorCode": "BRONZE_FILE_NOT_FOUND"
+							}
+						},
+						{
+							"name": "Set_Bronze_Failed_Status",
+							"type": "SetVariable",
+							"dependsOn": [],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "v_bronzeStatus",
+								"value": "FAILED"
+							}
+						}
+					],
+					"ifTrueActivities": [
+						{
+							"name": "Set_Bronze_Success_Status",
+							"type": "SetVariable",
+							"dependsOn": [],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "v_bronzeStatus",
+								"value": "SUCCEEDED"
+							}
+						}
+					]
+				}
+			}
+		],
+		"parameters": {
+			"p_sourceFileName": {
+				"type": "string",
+				"defaultValue": "bookingpulse_hotel_bookings_100k_INR.csv"
+			},
+			"p_destinationFileName": {
+				"type": "string",
+				"defaultValue": "bookingpulse_hotel_bookings_100k_INR.csv"
+			}
+		},
+		"variables": {
+			"v_bronzeStatus": {
+				"type": "String",
+				"defaultValue": "NOT_STARTED"
+			}
+		},
+		"annotations": [],
+		"lastPublishTime": "2026-12-02T17:11:20Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}

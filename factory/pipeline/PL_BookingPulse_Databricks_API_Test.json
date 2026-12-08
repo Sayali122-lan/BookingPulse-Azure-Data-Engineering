@@ -1,0 +1,512 @@
+{
+	"name": "PL_BookingPulse_Databricks_API_Test",
+	"properties": {
+		"activities": [
+			{
+				"name": "Web_Get_Databricks_Token",
+				"type": "WebActivity",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": true,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "GET",
+					"url": "https://kv-bookingpulse-dev26.vault.azure.net/secrets/databricks-pat?api-version=7.4",
+					"authentication": {
+						"type": "MSI",
+						"resource": "https://vault.azure.net"
+					}
+				}
+			},
+			{
+				"name": "Web_Test_Databricks_API",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "Web_Get_Databricks_Token",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": true
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "GET",
+					"headers": {
+						"Authorization": {
+							"value": "@concat('Bearer ', activity('Web_Get_Databricks_Token').output.value)",
+							"type": "Expression"
+						}
+					},
+					"url": "https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/list?limit=5"
+				}
+			},
+			{
+				"name": "Web_Run_Databricks_Job",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "Web_Test_Databricks_API",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "POST",
+					"headers": {
+						"Authorization": {
+							"value": "@concat('Bearer ', activity('Web_Get_Databricks_Token').output.value)",
+							"type": "Expression"
+						},
+						"Content-Type": "application/json"
+					},
+					"url": "https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/run-now",
+					"body": {
+						"job_id": 420052302102666
+					}
+				}
+			},
+			{
+				"name": "Web_Write_Audit_Log",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "Until_Gold_Completion",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "PUT",
+					"headers": {
+						"x-ms-blob-type": "BlockBlob",
+						"Content-Type": "application/json",
+						"x-ms-version": "2021-12-02"
+					},
+					"url": {
+						"value": "@concat(\n'https://stbookingpulsedev26.blob.core.windows.net/bookingpulse/audit/bookingpulse_gold_',\npipeline().RunId,\n'.json'\n)",
+						"type": "Expression"
+					},
+					"body": {
+						"value": "@concat(\n    '{\"pipeline_name\":\"PL_BookingPulse_Databricks_API_Test\",',\n    '\"pipeline_run_id\":\"',pipeline().RunId,'\",',\n    '\"layer\":\"GOLD\",',\n    '\"databricks_run_id\":\"',\n    string(activity('Web_Run_Gold_Job').output.run_id),'\",',\n    '\"status\":\"',variables('v_Gold_Lifecycle_Status'),'\",',\n    '\"logged_at_utc\":\"',utcNow(),'\"}'\n)",
+						"type": "Expression"
+					},
+					"authentication": {
+						"type": "MSI",
+						"resource": "https://storage.azure.com/"
+					}
+				}
+			},
+			{
+				"name": "Until_Bronze_Completion",
+				"type": "Until",
+				"dependsOn": [
+					{
+						"activity": "Web_Run_Databricks_Job",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@or(\n  equals(variables('v_databricksStatus'), 'SUCCESS'),\n  equals(variables('v_databricksStatus'), 'FAILED')\n)",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "Web_Get_Bronze_Run_Status",
+							"type": "WebActivity",
+							"dependsOn": [
+								{
+									"activity": "Web_Get_Bronze_Token_Inside_Until",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"method": "GET",
+								"headers": {
+									"Authorization": {
+										"value": "@concat('Bearer ', activity('Web_Get_Bronze_Token_Inside_Until').output.value)",
+										"type": "Expression"
+									}
+								},
+								"url": {
+									"value": "@concat(   'https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/runs/get?run_id=',   string(activity('Web_Run_Databricks_Job').output.run_id) )",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "Web_Get_Bronze_Token_Inside_Until",
+							"type": "WebActivity",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": true,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"method": "GET",
+								"url": "https://kv-bookingpulse-dev26.vault.azure.net/secrets/databricks-pat?api-version=7.4",
+								"authentication": {
+									"type": "MSI",
+									"resource": "https://vault.azure.net"
+								}
+							}
+						},
+						{
+							"name": "Wait_30_Seconds",
+							"type": "Wait",
+							"dependsOn": [
+								{
+									"activity": "Web_Get_Bronze_Run_Status",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 30
+							}
+						},
+						{
+							"name": "Set_Databricks_Status",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "Wait_30_Seconds",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "v_databricksStatus",
+								"value": {
+									"value": "@if(\n  equals(activity('Web_Get_Bronze_Run_Status').output.state.life_cycle_state,'TERMINATED'),\n  activity('Web_Get_Bronze_Run_Status').output.state.result_state,\n  'RUNNING'\n)",
+									"type": "Expression"
+								}
+							}
+						}
+					],
+					"timeout": "0.12:00:00"
+				}
+			},
+			{
+				"name": "Web_Run_Silver_Job",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "Until_Bronze_Completion",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "POST",
+					"headers": {
+						"Authorization": {
+							"value": "@concat('Bearer ', activity('Web_Get_Databricks_Token').output.value)",
+							"type": "Expression"
+						},
+						"Content-Type": "application/json"
+					},
+					"url": {
+						"value": "https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/run-now",
+						"type": "Expression"
+					},
+					"body": {
+						"job_id": 142986842125699
+					}
+				}
+			},
+			{
+				"name": "Until_Silver_Completion",
+				"type": "Until",
+				"dependsOn": [
+					{
+						"activity": "Web_Run_Silver_Job",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@or(equals(variables('v_Silver_Lifecycle_Status'),'TERMINATED'),or(equals(variables('v_Silver_Lifecycle_Status'),'SKIPPED'),equals(variables('v_Silver_Lifecycle_Status'),'INTERNAL_ERROR')))",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "Web_Get_Silver_Run_Status",
+							"type": "WebActivity",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"method": "GET",
+								"headers": {
+									"Authorization": {
+										"value": "@concat('Bearer ', activity('Web_Get_Databricks_Token').output.value)",
+										"type": "Expression"
+									}
+								},
+								"url": {
+									"value": "@concat(   'https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/runs/get?run_id=',   string(activity('Web_Run_Silver_Job').output.run_id) )",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "Set_Silver_Lifecycle_Status",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "Web_Get_Silver_Run_Status",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "v_Silver_Lifecycle_Status",
+								"value": {
+									"value": "@activity('Web_Get_Silver_Run_Status').output.state.life_cycle_state",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "Wait_Silver_Polling",
+							"type": "Wait",
+							"dependsOn": [
+								{
+									"activity": "Set_Silver_Lifecycle_Status",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 30
+							}
+						}
+					],
+					"timeout": "0.12:00:00"
+				}
+			},
+			{
+				"name": "Web_Run_Gold_Job",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "Until_Silver_Completion",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "POST",
+					"headers": {
+						"Authorization": {
+							"value": "@concat('Bearer ',activity('Web_Get_Bronze_Token_Inside_Until').output.value)",
+							"type": "Expression"
+						},
+						"Content-Type": "application/json"
+					},
+					"url": "https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/run-now",
+					"body": {
+						"job_id": 332427529892647
+					}
+				}
+			},
+			{
+				"name": "Until_Gold_Completion",
+				"type": "Until",
+				"dependsOn": [
+					{
+						"activity": "Web_Run_Gold_Job",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@or(equals(variables('v_Gold_Lifecycle_Status'),'TERMINATED'),or(equals(variables('v_Gold_Lifecycle_Status'),'SKIPPED'),equals(variables('v_Gold_Lifecycle_Status'),'INTERNAL_ERROR')))",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "Web_Get_Gold_Run_Status",
+							"type": "WebActivity",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"method": "GET",
+								"headers": {
+									"Authorization": {
+										"value": "@concat('Bearer ', activity('Web_Get_Databricks_Token').output.value)",
+										"type": "Expression"
+									}
+								},
+								"url": {
+									"value": "@concat( 'https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/runs/get?run_id=', string(activity('Web_Run_Gold_Job').output.run_id) )",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "Set_Gold_Lifecycle_Status",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "Web_Get_Gold_Run_Status",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "v_Gold_Lifecycle_Status",
+								"value": {
+									"value": "@activity('Web_Get_Gold_Run_Status').output.state.life_cycle_state",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "Wait_Gold_Polling",
+							"type": "Wait",
+							"dependsOn": [
+								{
+									"activity": "Set_Gold_Lifecycle_Status",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 30
+							}
+						}
+					],
+					"timeout": "0.12:00:00"
+				}
+			}
+		],
+		"variables": {
+			"v_databricksStatus": {
+				"type": "String",
+				"defaultValue": "RUNNING"
+			},
+			"v_Silver_Lifecycle_Status": {
+				"type": "String",
+				"defaultValue": "PENDING"
+			},
+			"v_Gold_Lifecycle_Status": {
+				"type": "String",
+				"defaultValue": "PENDING"
+			}
+		},
+		"annotations": [],
+		"lastPublishTime": "2026-12-03T18:04:14Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}

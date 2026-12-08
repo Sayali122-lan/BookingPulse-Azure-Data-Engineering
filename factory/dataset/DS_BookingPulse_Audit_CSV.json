@@ -1,0 +1,25 @@
+{
+	"name": "DS_BookingPulse_Audit_CSV",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_ADLS_BookingPulse",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "DelimitedText",
+		"typeProperties": {
+			"location": {
+				"type": "AzureBlobFSLocation",
+				"fileName": "bookingpulse_audit_log.csv",
+				"folderPath": "audit",
+				"fileSystem": "bookingpulse"
+			},
+			"columnDelimiter": ",",
+			"escapeChar": "\\",
+			"firstRowAsHeader": true,
+			"quoteChar": "\""
+		},
+		"schema": []
+	},
+	"type": "Microsoft.DataFactory/factories/datasets"
+}

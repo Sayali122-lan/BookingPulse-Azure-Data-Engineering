@@ -1,0 +1,183 @@
+{
+	"name": "PL_BookingPulse_Master_Orchestration",
+	"properties": {
+		"activities": [
+			{
+				"name": "Execute_Bronze_Ingestion",
+				"type": "ExecutePipeline",
+				"dependsOn": [],
+				"policy": {
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"pipeline": {
+						"referenceName": "PL_BookingPulse_Bronze_Ingestion",
+						"type": "PipelineReference"
+					},
+					"waitOnCompletion": true,
+					"parameters": {
+						"p_sourceFileName": "bookingpulse_hotel_bookings_100k_INR.csv",
+						"p_destinationFileName": "bookingpulse_master_test_20261129.csv"
+					}
+				}
+			},
+			{
+				"name": "Set_Master_Success_Status",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "Execute_Bronze_Ingestion",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "v_masterStatus",
+					"value": "SUCCEEDED"
+				}
+			},
+			{
+				"name": "Set_Master_Failed_Status",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "Execute_Bronze_Ingestion",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "v_masterStatus",
+					"value": "FAILED"
+				}
+			},
+			{
+				"name": "Fail_Master_On_Bronze_Error",
+				"type": "Fail",
+				"dependsOn": [
+					{
+						"activity": "Write_Failure_Audit_Log",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"message": "Bronze ingestion failed. Check the child pipeline activity details in ADF Monitor",
+					"errorCode": "BRONZE_INGESTION_FAILED"
+				}
+			},
+			{
+				"name": "Write_Success_Audit_Log",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "Set_Master_Success_Status",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "PUT",
+					"headers": {
+						"x-ms-blob-type": "BlockBlob",
+						"x-ms-version": "2021-12-02",
+						"Content-Type": "application/json",
+						"x-ms-date": {
+							"value": "@formatDateTime(utcNow(),'R')",
+							"type": "Expression"
+						}
+					},
+					"url": {
+						"value": "@concat('https://stbookingpulsedev26.blob.core.windows.net/bookingpulse/audit/bookingpulse_audit_',pipeline().RunId,'.json')",
+						"type": "Expression"
+					},
+					"body": {
+						"value": "@concat(\n'{\"pipelineName\":\"PL_BookingPulse_Master_Orchestration\",\"runId\":\"',pipeline().RunId,'\",\"status\":\"SUCCEEDED\",\"runTimeUtc\":\"',utcNow(),'\"}'\n)",
+						"type": "Expression"
+					},
+					"authentication": {
+						"type": "MSI",
+						"resource": "https://storage.azure.com/"
+					}
+				}
+			},
+			{
+				"name": "Write_Failure_Audit_Log",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "Set_Master_Failed_Status",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "PUT",
+					"headers": {
+						"x-ms-blob-type": "BlockBlob",
+						"x-ms-version": "2021-12-02",
+						"Content-Type": "application/json",
+						"x-ms-date": {
+							"value": "@formatDateTime(utcNow(),'R')",
+							"type": "Expression"
+						}
+					},
+					"url": {
+						"value": "@concat('https://stbookingpulsedev26.blob.core.windows.net/bookingpulse/audit/bookingpulse_failed_audit_',pipeline().RunId,'.json')",
+						"type": "Expression"
+					},
+					"body": {
+						"value": "@concat('{\"pipelineName\":\"PL_BookingPulse_Master_Orchestration\",\"runId\":\"',pipeline().RunId,'\",\"status\":\"FAILED\",\"runTimeUtc\":\"',utcNow(),'\"}')",
+						"type": "Expression"
+					},
+					"authentication": {
+						"type": "MSI",
+						"resource": "https://storage.azure.com/"
+					}
+				}
+			}
+		],
+		"variables": {
+			"v_masterStatus": {
+				"type": "String",
+				"defaultValue": "NOT_STARTED"
+			}
+		},
+		"annotations": [],
+		"lastPublishTime": "2026-12-03T09:47:08Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}

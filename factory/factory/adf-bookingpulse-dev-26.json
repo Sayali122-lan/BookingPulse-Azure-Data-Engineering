@@ -1,0 +1,16 @@
+{
+	"name": "adf-bookingpulse-dev-26",
+	"properties": {
+		"trustModeClaimForMi": {
+			"value": "Disabled",
+			"editable": true,
+			"isExplicitlySet": false
+		}
+	},
+	"location": "centralindia",
+	"identity": {
+		"type": "SystemAssigned",
+		"principalId": "bcef1383-993f-42f3-9839-69e63e009cdc",
+		"tenantId": "c1c40cbd-902c-4f69-aa09-598129f32a68"
+	}
+}

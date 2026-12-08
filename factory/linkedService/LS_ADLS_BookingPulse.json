@@ -1,0 +1,11 @@
+{
+	"name": "LS_ADLS_BookingPulse",
+	"type": "Microsoft.DataFactory/factories/linkedservices",
+	"properties": {
+		"annotations": [],
+		"type": "AzureBlobFS",
+		"typeProperties": {
+			"url": "https://stbookingpulsedev26.dfs.core.windows.net/"
+		}
+	}
+}
