@@ -1,0 +1,1254 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "adf-bookingpulse-dev-26"
+		},
+		"LS_ADLS_BookingPulse_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://stbookingpulsedev26.dfs.core.windows.net/"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_BookingPulse_Databricks_API_Test')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Web_Get_Databricks_Token",
+						"type": "WebActivity",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": true,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "GET",
+							"headers": {},
+							"url": "https://kv-bookingpulse-dev26.vault.azure.net/secrets/databricks-pat?api-version=7.4",
+							"authentication": {
+								"type": "MSI",
+								"resource": "https://vault.azure.net"
+							}
+						}
+					},
+					{
+						"name": "Web_Test_Databricks_API",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Web_Get_Databricks_Token",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": true
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "GET",
+							"headers": {
+								"Authorization": {
+									"value": "@concat('Bearer ', activity('Web_Get_Databricks_Token').output.value)",
+									"type": "Expression"
+								}
+							},
+							"url": "https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/list?limit=5"
+						}
+					},
+					{
+						"name": "Web_Run_Databricks_Job",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Web_Test_Databricks_API",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {
+								"Authorization": {
+									"value": "@concat('Bearer ', activity('Web_Get_Databricks_Token').output.value)",
+									"type": "Expression"
+								},
+								"Content-Type": "application/json"
+							},
+							"url": "https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/run-now",
+							"body": {
+								"job_id": 420052302102666
+							}
+						}
+					},
+					{
+						"name": "Web_Write_Audit_Log",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Until_Gold_Completion",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "PUT",
+							"headers": {
+								"x-ms-blob-type": "BlockBlob",
+								"Content-Type": "application/json",
+								"x-ms-version": "2021-12-02"
+							},
+							"url": {
+								"value": "@concat(\n'https://stbookingpulsedev26.blob.core.windows.net/bookingpulse/audit/bookingpulse_gold_',\npipeline().RunId,\n'.json'\n)",
+								"type": "Expression"
+							},
+							"body": {
+								"value": "@concat(\n    '{\"pipeline_name\":\"PL_BookingPulse_Databricks_API_Test\",',\n    '\"pipeline_run_id\":\"',pipeline().RunId,'\",',\n    '\"layer\":\"GOLD\",',\n    '\"databricks_run_id\":\"',\n    string(activity('Web_Run_Gold_Job').output.run_id),'\",',\n    '\"status\":\"',variables('v_Gold_Lifecycle_Status'),'\",',\n    '\"logged_at_utc\":\"',utcNow(),'\"}'\n)",
+								"type": "Expression"
+							},
+							"authentication": {
+								"type": "MSI",
+								"resource": "https://storage.azure.com/"
+							}
+						}
+					},
+					{
+						"name": "Until_Bronze_Completion",
+						"type": "Until",
+						"dependsOn": [
+							{
+								"activity": "Web_Run_Databricks_Job",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@or(\n  equals(variables('v_databricksStatus'), 'SUCCESS'),\n  equals(variables('v_databricksStatus'), 'FAILED')\n)",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Web_Get_Bronze_Run_Status",
+									"type": "WebActivity",
+									"dependsOn": [
+										{
+											"activity": "Web_Get_Bronze_Token_Inside_Until",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "GET",
+										"headers": {
+											"Authorization": {
+												"value": "@concat('Bearer ', activity('Web_Get_Bronze_Token_Inside_Until').output.value)",
+												"type": "Expression"
+											}
+										},
+										"url": {
+											"value": "@concat(   'https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/runs/get?run_id=',   string(activity('Web_Run_Databricks_Job').output.run_id) )",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Web_Get_Bronze_Token_Inside_Until",
+									"type": "WebActivity",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": true,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "GET",
+										"headers": {},
+										"url": "https://kv-bookingpulse-dev26.vault.azure.net/secrets/databricks-pat?api-version=7.4",
+										"authentication": {
+											"type": "MSI",
+											"resource": "https://vault.azure.net"
+										}
+									}
+								},
+								{
+									"name": "Wait_30_Seconds",
+									"type": "Wait",
+									"dependsOn": [
+										{
+											"activity": "Web_Get_Bronze_Run_Status",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 30
+									}
+								},
+								{
+									"name": "Set_Databricks_Status",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Wait_30_Seconds",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "v_databricksStatus",
+										"value": {
+											"value": "@if(\n  equals(activity('Web_Get_Bronze_Run_Status').output.state.life_cycle_state,'TERMINATED'),\n  activity('Web_Get_Bronze_Run_Status').output.state.result_state,\n  'RUNNING'\n)",
+											"type": "Expression"
+										}
+									}
+								}
+							],
+							"timeout": "0.12:00:00"
+						}
+					},
+					{
+						"name": "Web_Run_Silver_Job",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Until_Bronze_Completion",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {
+								"Authorization": {
+									"value": "@concat('Bearer ', activity('Web_Get_Databricks_Token').output.value)",
+									"type": "Expression"
+								},
+								"Content-Type": "application/json"
+							},
+							"url": {
+								"value": "https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/run-now",
+								"type": "Expression"
+							},
+							"body": {
+								"job_id": 142986842125699
+							}
+						}
+					},
+					{
+						"name": "Until_Silver_Completion",
+						"type": "Until",
+						"dependsOn": [
+							{
+								"activity": "Web_Run_Silver_Job",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@or(equals(variables('v_Silver_Lifecycle_Status'),'TERMINATED'),or(equals(variables('v_Silver_Lifecycle_Status'),'SKIPPED'),equals(variables('v_Silver_Lifecycle_Status'),'INTERNAL_ERROR')))",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Web_Get_Silver_Run_Status",
+									"type": "WebActivity",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "GET",
+										"headers": {
+											"Authorization": {
+												"value": "@concat('Bearer ', activity('Web_Get_Databricks_Token').output.value)",
+												"type": "Expression"
+											}
+										},
+										"url": {
+											"value": "@concat(   'https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/runs/get?run_id=',   string(activity('Web_Run_Silver_Job').output.run_id) )",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Set_Silver_Lifecycle_Status",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Web_Get_Silver_Run_Status",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "v_Silver_Lifecycle_Status",
+										"value": {
+											"value": "@activity('Web_Get_Silver_Run_Status').output.state.life_cycle_state",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Wait_Silver_Polling",
+									"type": "Wait",
+									"dependsOn": [
+										{
+											"activity": "Set_Silver_Lifecycle_Status",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 30
+									}
+								}
+							],
+							"timeout": "0.12:00:00"
+						}
+					},
+					{
+						"name": "Web_Run_Gold_Job",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Until_Silver_Completion",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {
+								"Authorization": {
+									"value": "@concat('Bearer ',activity('Web_Get_Bronze_Token_Inside_Until').output.value)",
+									"type": "Expression"
+								},
+								"Content-Type": "application/json"
+							},
+							"url": "https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/run-now",
+							"body": {
+								"job_id": 332427529892647
+							}
+						}
+					},
+					{
+						"name": "Until_Gold_Completion",
+						"type": "Until",
+						"dependsOn": [
+							{
+								"activity": "Web_Run_Gold_Job",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@or(equals(variables('v_Gold_Lifecycle_Status'),'TERMINATED'),or(equals(variables('v_Gold_Lifecycle_Status'),'SKIPPED'),equals(variables('v_Gold_Lifecycle_Status'),'INTERNAL_ERROR')))",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "Web_Get_Gold_Run_Status",
+									"type": "WebActivity",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "GET",
+										"headers": {
+											"Authorization": {
+												"value": "@concat('Bearer ', activity('Web_Get_Databricks_Token').output.value)",
+												"type": "Expression"
+											}
+										},
+										"url": {
+											"value": "@concat( 'https://dbc-3945089a-26b5.cloud.databricks.com/api/2.2/jobs/runs/get?run_id=', string(activity('Web_Run_Gold_Job').output.run_id) )",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Set_Gold_Lifecycle_Status",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "Web_Get_Gold_Run_Status",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "v_Gold_Lifecycle_Status",
+										"value": {
+											"value": "@activity('Web_Get_Gold_Run_Status').output.state.life_cycle_state",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "Wait_Gold_Polling",
+									"type": "Wait",
+									"dependsOn": [
+										{
+											"activity": "Set_Gold_Lifecycle_Status",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"waitTimeInSeconds": 30
+									}
+								}
+							],
+							"timeout": "0.12:00:00"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"v_databricksStatus": {
+						"type": "String",
+						"defaultValue": "RUNNING"
+					},
+					"v_Silver_Lifecycle_Status": {
+						"type": "String",
+						"defaultValue": "PENDING"
+					},
+					"v_Gold_Lifecycle_Status": {
+						"type": "String",
+						"defaultValue": "PENDING"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-03T18:04:14Z"
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/LS_ADLS_BookingPulse')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('LS_ADLS_BookingPulse_properties_typeProperties_url')]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_BookingPulse_Audit_CSV')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_BookingPulse",
+					"type": "LinkedServiceReference"
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": "bookingpulse_audit_log.csv",
+						"folderPath": "audit",
+						"fileSystem": "bookingpulse"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_BookingPulse')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_BookingPulse_Bronze_CSV')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_BookingPulse",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"p_fileName": {
+						"type": "string",
+						"defaultValue": "bookingpulse_hotel_bookings_100k_INR.csv"
+					}
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@dataset().p_fileName",
+							"type": "Expression"
+						},
+						"folderPath": "bronze_adf",
+						"fileSystem": "bookingpulse"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "booking_id",
+						"type": "String"
+					},
+					{
+						"name": "hotel_id",
+						"type": "String"
+					},
+					{
+						"name": "customer_id",
+						"type": "String"
+					},
+					{
+						"name": "booking_date",
+						"type": "String"
+					},
+					{
+						"name": "check_in_date",
+						"type": "String"
+					},
+					{
+						"name": "check_out_date",
+						"type": "String"
+					},
+					{
+						"name": "city",
+						"type": "String"
+					},
+					{
+						"name": "country",
+						"type": "String"
+					},
+					{
+						"name": "room_type",
+						"type": "String"
+					},
+					{
+						"name": "booking_status",
+						"type": "String"
+					},
+					{
+						"name": "adults",
+						"type": "String"
+					},
+					{
+						"name": "children",
+						"type": "String"
+					},
+					{
+						"name": "discount_pct",
+						"type": "String"
+					},
+					{
+						"name": "payment_method",
+						"type": "String"
+					},
+					{
+						"name": "booking_channel",
+						"type": "String"
+					},
+					{
+						"name": "source_system",
+						"type": "String"
+					},
+					{
+						"name": "created_at",
+						"type": "String"
+					},
+					{
+						"name": "updated_at",
+						"type": "String"
+					},
+					{
+						"name": "nightly_rate_inr",
+						"type": "String"
+					},
+					{
+						"name": "total_amount_inr",
+						"type": "String"
+					},
+					{
+						"name": "tax_amount_inr",
+						"type": "String"
+					},
+					{
+						"name": "currency",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_BookingPulse')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/DS_BookingPulse_Landing_CSV')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "LS_ADLS_BookingPulse",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"p_fileName": {
+						"type": "string",
+						"defaultValue": "bookingpulse_hotel_bookings_100k_INR.csv"
+					}
+				},
+				"annotations": [],
+				"type": "DelimitedText",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@dataset().p_fileName\n",
+							"type": "Expression"
+						},
+						"folderPath": "landing",
+						"fileSystem": "bookingpulse"
+					},
+					"columnDelimiter": ",",
+					"escapeChar": "\\",
+					"firstRowAsHeader": true,
+					"quoteChar": "\""
+				},
+				"schema": [
+					{
+						"name": "booking_id",
+						"type": "String"
+					},
+					{
+						"name": "hotel_id",
+						"type": "String"
+					},
+					{
+						"name": "customer_id",
+						"type": "String"
+					},
+					{
+						"name": "booking_date",
+						"type": "String"
+					},
+					{
+						"name": "check_in_date",
+						"type": "String"
+					},
+					{
+						"name": "check_out_date",
+						"type": "String"
+					},
+					{
+						"name": "city",
+						"type": "String"
+					},
+					{
+						"name": "country",
+						"type": "String"
+					},
+					{
+						"name": "room_type",
+						"type": "String"
+					},
+					{
+						"name": "booking_status",
+						"type": "String"
+					},
+					{
+						"name": "adults",
+						"type": "String"
+					},
+					{
+						"name": "children",
+						"type": "String"
+					},
+					{
+						"name": "discount_pct",
+						"type": "String"
+					},
+					{
+						"name": "payment_method",
+						"type": "String"
+					},
+					{
+						"name": "booking_channel",
+						"type": "String"
+					},
+					{
+						"name": "source_system",
+						"type": "String"
+					},
+					{
+						"name": "created_at",
+						"type": "String"
+					},
+					{
+						"name": "updated_at",
+						"type": "String"
+					},
+					{
+						"name": "nightly_rate_inr",
+						"type": "String"
+					},
+					{
+						"name": "total_amount_inr",
+						"type": "String"
+					},
+					{
+						"name": "tax_amount_inr",
+						"type": "String"
+					},
+					{
+						"name": "currency",
+						"type": "String"
+					}
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/LS_ADLS_BookingPulse')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_BookingPulse_Bronze_Ingestion')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Copy_BookingPulse_CSV",
+						"type": "Copy",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 2,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "DelimitedTextSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							},
+							"sink": {
+								"type": "DelimitedTextSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "DelimitedTextWriteSettings",
+									"quoteAllText": true,
+									"fileExtension": ".txt"
+								}
+							},
+							"enableStaging": false,
+							"translator": {
+								"type": "TabularTranslator",
+								"typeConversion": true,
+								"typeConversionSettings": {
+									"allowDataTruncation": true,
+									"treatBooleanAsNumber": false
+								}
+							}
+						},
+						"inputs": [
+							{
+								"referenceName": "DS_BookingPulse_Landing_CSV",
+								"type": "DatasetReference",
+								"parameters": {
+									"p_fileName": {
+										"value": "@pipeline().parameters.p_sourceFileName",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "DS_BookingPulse_Bronze_CSV",
+								"type": "DatasetReference",
+								"parameters": {
+									"p_fileName": {
+										"value": "@pipeline().parameters.p_destinationFileName",
+										"type": "Expression"
+									}
+								}
+							}
+						]
+					},
+					{
+						"name": "Fail_Bronze_Ingestion",
+						"type": "Fail",
+						"dependsOn": [
+							{
+								"activity": "Copy_BookingPulse_CSV",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"message": "BookingPulse Bronze CSV ingestion failed. Check the Copy Data activity error details in ADF Monitor",
+							"errorCode": "BRONZE_INGESTION_FAILED"
+						}
+					},
+					{
+						"name": "Get_Bronze_File_Metadata",
+						"type": "GetMetadata",
+						"dependsOn": [
+							{
+								"activity": "Copy_BookingPulse_CSV",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"dataset": {
+								"referenceName": "DS_BookingPulse_Bronze_CSV",
+								"type": "DatasetReference",
+								"parameters": {
+									"p_fileName": "bookingpulse_hotel_bookings_100k_INR.csv"
+								}
+							},
+							"fieldList": [
+								"exists"
+							],
+							"storeSettings": {
+								"type": "AzureBlobFSReadSettings",
+								"recursive": true,
+								"enablePartitionDiscovery": false
+							},
+							"formatSettings": {
+								"type": "DelimitedTextReadSettings"
+							}
+						}
+					},
+					{
+						"name": "Validate_Bronze_File_Exists",
+						"type": "IfCondition",
+						"dependsOn": [
+							{
+								"activity": "Get_Bronze_File_Metadata",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@activity('Get_Bronze_File_Metadata').output.exists",
+								"type": "Expression"
+							},
+							"ifFalseActivities": [
+								{
+									"name": "Fail_Bronze_File_Missing",
+									"type": "Fail",
+									"dependsOn": [
+										{
+											"activity": "Set_Bronze_Failed_Status",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"userProperties": [],
+									"typeProperties": {
+										"message": "BookingPulse Bronze CSV file does not exist in ADLS Gen2 bronze_adf folder.",
+										"errorCode": "BRONZE_FILE_NOT_FOUND"
+									}
+								},
+								{
+									"name": "Set_Bronze_Failed_Status",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "v_bronzeStatus",
+										"value": "FAILED"
+									}
+								}
+							],
+							"ifTrueActivities": [
+								{
+									"name": "Set_Bronze_Success_Status",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "v_bronzeStatus",
+										"value": "SUCCEEDED"
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"p_sourceFileName": {
+						"type": "string",
+						"defaultValue": "bookingpulse_hotel_bookings_100k_INR.csv"
+					},
+					"p_destinationFileName": {
+						"type": "string",
+						"defaultValue": "bookingpulse_hotel_bookings_100k_INR.csv"
+					}
+				},
+				"variables": {
+					"v_bronzeStatus": {
+						"type": "String",
+						"defaultValue": "NOT_STARTED"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-02T17:11:20Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/DS_BookingPulse_Landing_CSV')]",
+				"[concat(variables('factoryId'), '/datasets/DS_BookingPulse_Bronze_CSV')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/PL_BookingPulse_Master_Orchestration')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "Execute_Bronze_Ingestion",
+						"type": "ExecutePipeline",
+						"dependsOn": [],
+						"policy": {
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"pipeline": {
+								"referenceName": "PL_BookingPulse_Bronze_Ingestion",
+								"type": "PipelineReference"
+							},
+							"waitOnCompletion": true,
+							"parameters": {
+								"p_sourceFileName": "bookingpulse_hotel_bookings_100k_INR.csv",
+								"p_destinationFileName": "bookingpulse_master_test_20261129.csv"
+							}
+						}
+					},
+					{
+						"name": "Set_Master_Success_Status",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Execute_Bronze_Ingestion",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "v_masterStatus",
+							"value": "SUCCEEDED"
+						}
+					},
+					{
+						"name": "Set_Master_Failed_Status",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "Execute_Bronze_Ingestion",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "v_masterStatus",
+							"value": "FAILED"
+						}
+					},
+					{
+						"name": "Fail_Master_On_Bronze_Error",
+						"type": "Fail",
+						"dependsOn": [
+							{
+								"activity": "Write_Failure_Audit_Log",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"message": "Bronze ingestion failed. Check the child pipeline activity details in ADF Monitor",
+							"errorCode": "BRONZE_INGESTION_FAILED"
+						}
+					},
+					{
+						"name": "Write_Success_Audit_Log",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Set_Master_Success_Status",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "PUT",
+							"headers": {
+								"x-ms-blob-type": "BlockBlob",
+								"x-ms-version": "2021-12-02",
+								"Content-Type": "application/json",
+								"x-ms-date": {
+									"value": "@formatDateTime(utcNow(),'R')",
+									"type": "Expression"
+								}
+							},
+							"url": {
+								"value": "@concat('https://stbookingpulsedev26.blob.core.windows.net/bookingpulse/audit/bookingpulse_audit_',pipeline().RunId,'.json')",
+								"type": "Expression"
+							},
+							"body": {
+								"value": "@concat(\n'{\"pipelineName\":\"PL_BookingPulse_Master_Orchestration\",\"runId\":\"',pipeline().RunId,'\",\"status\":\"SUCCEEDED\",\"runTimeUtc\":\"',utcNow(),'\"}'\n)",
+								"type": "Expression"
+							},
+							"authentication": {
+								"type": "MSI",
+								"resource": "https://storage.azure.com/"
+							}
+						}
+					},
+					{
+						"name": "Write_Failure_Audit_Log",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "Set_Master_Failed_Status",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "PUT",
+							"headers": {
+								"x-ms-blob-type": "BlockBlob",
+								"x-ms-version": "2021-12-02",
+								"Content-Type": "application/json",
+								"x-ms-date": {
+									"value": "@formatDateTime(utcNow(),'R')",
+									"type": "Expression"
+								}
+							},
+							"url": {
+								"value": "@concat('https://stbookingpulsedev26.blob.core.windows.net/bookingpulse/audit/bookingpulse_failed_audit_',pipeline().RunId,'.json')",
+								"type": "Expression"
+							},
+							"body": {
+								"value": "@concat('{\"pipelineName\":\"PL_BookingPulse_Master_Orchestration\",\"runId\":\"',pipeline().RunId,'\",\"status\":\"FAILED\",\"runTimeUtc\":\"',utcNow(),'\"}')",
+								"type": "Expression"
+							},
+							"authentication": {
+								"type": "MSI",
+								"resource": "https://storage.azure.com/"
+							}
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"variables": {
+					"v_masterStatus": {
+						"type": "String",
+						"defaultValue": "NOT_STARTED"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-03T09:47:08Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/pipelines/PL_BookingPulse_Bronze_Ingestion')]"
+			]
+		}
+	]
+}
