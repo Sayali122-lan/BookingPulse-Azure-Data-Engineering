@@ -1,0 +1,36 @@
+
+name: BookingPulse Azure Data Factory Deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy-adf:
+    name: Deploy ADF ARM Template
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          ref: adf_publish
+
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy Azure Data Factory
+        uses: azure/arm-deploy@v2
+        with:
+          subscriptionId: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          resourceGroupName: rg-bookingpulse-dev
+          template: adf-bookingpulse-dev-26/ARMTemplateForFactory.json
+          parameters: adf-bookingpulse-dev-26/ARMTemplateParametersForFactory.json
+          deploymentMode: Incremental
