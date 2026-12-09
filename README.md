@@ -1,756 +1,274 @@
 # BookingPulse Azure
-
 ## Hotel Inventory, Dynamic Pricing & Analytics Platform
 
-An end-to-end Azure data engineering portfolio project that transforms
-hotel booking records into trusted analytical datasets using Azure Data
-Lake Storage Gen2, Azure Databricks, PySpark, Delta Lake, advanced SQL,
-Azure Data Factory and Power BI.
+An end-to-end data engineering portfolio project that transforms hotel booking records into validated, analytics-ready datasets using Azure Data Lake Storage Gen2, Azure Databricks, PySpark, Delta Lake, advanced SQL, Azure Data Factory and Power BI.
 
-[![Azure](https://img.shields.io/badge/Cloud-Microsoft%20Azure-0078D4)](https://azure.microsoft.com/)
-[![Databricks](https://img.shields.io/badge/Processing-Azure%20Databricks-FF3621)](https://www.databricks.com/)
-[![Python](https://img.shields.io/badge/Language-Python%203.x-3776AB)](https://www.python.org/)
-[![Delta
-Lake](https://img.shields.io/badge/Storage-Delta%20Lake-00ADD8)](https://delta.io/)
-[![Power
-BI](https://img.shields.io/badge/Analytics-Power%20BI-F2C811)](https://powerbi.microsoft.com/)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-
-------------------------------------------------------------------------
+**Repository:** https://github.com/Sayali122-lan/BookingPulse-Azure-Data-Engineering
 
 ## 1. Project overview
 
-BookingPulse Azure is a hotel booking data platform designed to
-demonstrate how raw transactional data can be ingested, validated,
-transformed, modelled and exposed for business analytics.
+BookingPulse demonstrates a cloud-based hotel booking data platform built around a Bronze, Silver and Gold Medallion architecture. The solution lands booking data, applies data quality rules, creates curated Silver data, builds a dimensional Gold model and analytical aggregates, and presents results through Power BI.
 
-The implementation uses the Medallion Architecture:
+### Business objectives
+- Consolidate raw hotel booking data into a consistent analytical foundation.
+- Improve data trust through cleansing, quarantine and reconciliation.
+- Create reusable dimensions, a booking fact table and business aggregates.
+- Support analysis of booking status, hotel performance, booking trends and revenue by country.
+- Demonstrate processing, orchestration, monitoring, optimization and deployment practices.
 
--   **Bronze:** preserve and ingest source booking data.
--   **Silver:** cleanse, validate and separate invalid records.
--   **Gold:** create dimensional, fact and business aggregation tables.
+## 2. Technology stack
 
-Azure Data Factory coordinates Databricks jobs through the Databricks
-Jobs REST API. It triggers processing, polls job lifecycle status and
-writes layer-specific JSON audit records to ADLS Gen2. Power BI is used
-to explore the resulting business datasets.
+| Area | Technology |
+|---|---|
+| Cloud | Microsoft Azure |
+| Data lake | Azure Data Lake Storage Gen2 |
+| Processing | Azure Databricks, Python, PySpark, Spark SQL |
+| Storage format | Delta Lake |
+| Orchestration | Azure Data Factory |
+| API integration | Databricks Jobs REST API |
+| Reporting | Power BI |
+| Source control | GitHub |
+| CI/CD | GitHub Actions, Azure OIDC, ARM templates |
 
-### Project highlights
+## 3. High-level architecture
 
--   100,000 source hotel booking records, with INR as the dataset
-    currency.
--   Bronze, Silver and Gold processing using PySpark and Delta Lake.
--   Data quality checks and quarantine handling.
--   Advanced SQL exercises using CTEs, window functions and
-    aggregations.
--   Fact and dimension modelling, plus business aggregation tables.
--   ADF-to-Databricks REST API orchestration and lifecycle polling.
--   Layer-wise JSON audit logging in ADLS Gen2.
--   Spark and Delta Lake optimization exercises.
--   Streaming ingestion development exercise.
--   Power BI dashboard/report evidence.
--   GitHub Actions workflow for repository validation.
-
-## 2. Business problem and objectives
-
-Hotel booking data can contain incomplete customer details, invalid
-dates and records that are unsuitable for reporting. Business teams also
-need consistent ways to analyze revenue, booking trends, hotel
-performance and country-level results.
-
-This project addresses those needs by building a repeatable data
-processing flow that:
-
-1.  Retains the original source records.
-2.  Identifies invalid or incomplete records.
-3.  Produces a validated Silver dataset and a separate quarantine set.
-4.  Creates reusable Gold fact, dimension and aggregation tables.
-5.  Demonstrates analytical SQL and Spark optimization techniques.
-6.  Orchestrates Databricks processing and records execution audit
-    information.
-7.  Supplies curated data for Power BI analysis.
-
-## 3. End-to-end architecture
-
-``` mermaid
+```mermaid
 flowchart TD
-    A[Hotel Booking CSV<br/>100,000 records] --> B[ADLS Gen2<br/>Bronze source]
-    B --> C[Azure Data Factory]
-    C --> D[Databricks Bronze processing]
-    D --> E[Databricks Silver transformation]
-    E --> F[Databricks Gold analytics]
-    F --> G[Delta Lake analytical tables]
+    A[Hotel booking CSV source] --> B[ADLS Gen2 - Bronze]
+    B --> C[Azure Databricks - PySpark]
+    C --> D[Silver: cleansing and validation]
+    D --> E[Quarantine: rejected records]
+    D --> F[Gold: dimensions and fact table]
+    F --> G[Gold analytical aggregates]
     G --> H[Power BI reports]
-    C --> I[Databricks Jobs REST API]
-    I --> D
-    I --> E
-    I --> F
-    C --> J[ADLS Gen2 audit folder]
-    D --> J
-    E --> J
-    F --> J
+    I[Azure Data Factory] -->|REST API: trigger and poll| C
+    I -->|Audit records| J[ADLS Gen2 audit folder]
+    K[GitHub] --> L[GitHub Actions CI]
+    K --> M[ADF ARM deployment workflow]
+    M --> I
 ```
 
-### Architecture components
+### Data flow
+1. A 100,000-row hotel booking CSV dataset, denominated in INR, is placed in the Bronze data lake location.
+2. Databricks reads the raw data and applies Silver-layer cleaning and business transformations.
+3. Records that fail defined quality checks are separated into quarantine output.
+4. Curated Silver data feeds the Gold dimensional model and business aggregates.
+5. Power BI uses curated analytical outputs for booking and hotel analysis.
+6. Azure Data Factory invokes Databricks jobs through REST API activities, checks execution state and writes audit records.
 
-  -----------------------------------------------------------------------
-  Component               Technology              Responsibility
-  ----------------------- ----------------------- -----------------------
-  Source                  CSV                     Hotel booking records
+**Ingestion scope:** The initial CSV source was uploaded manually through the Azure Portal. The streaming demonstration uses Spark Structured Streaming with a file source and checkpointing. It is a development demonstration, not a production Kafka or Azure Event Hubs integration.
+
+## 4. Medallion architecture
+
+### Bronze layer
+- Raw source landing location: `bookingpulse/bronze/bookingpulse_hotel_bookings_100k_INR.csv`
+- Dataset size: 100,000 records.
+- Dataset currency: INR.
+- Ingestion and execution evidence: `screenshots/01_Bronze_Streaming_Ingestion/`.
+
+### Silver layer
+Silver processing applies data cleaning, standardization, business transformations and validation.
+
+Documented derived attributes:
+- `stay_nights`
+- `guest_count`
+- `booking_lead_days`
+- `booking_year`
+- `booking_month`
+
+Recorded validation outcome:
+
+| Measure | Result |
+|---|---:|
+| Input records | 100,000 |
+| Valid Silver records | 99,760 |
+| Quarantined records | 240 |
+| Missing Customer ID | 200 |
+| Invalid Checkout Date | 40 |
+| Reconciliation difference | 0 |
 
-  Data lake               Azure Data Lake Storage Source, processing and
-                          Gen2                    audit storage
+The reconciliation is 100,000 input records = 99,760 valid + 240 quarantined.
 
-  Orchestration           Azure Data Factory      Pipeline execution and
-                                                  coordination
+### Gold layer
+Documented Gold outputs:
+- `dim_customer`
+- `dim_date`
+- `dim_date_original`
+- `dim_hotel`
+- `dim_room`
+- `fact_bookings`
+- `agg_booking_status`
+- `agg_hotel_performance`
+- `agg_monthly_bookings`
+- `agg_revenue_by_country`
 
-  Processing              Azure Databricks        Distributed data
-                                                  processing
+These outputs support booking status, hotel performance, monthly trends and revenue-by-country analysis.
 
-  Transformation          Python / PySpark        Cleansing and business
-                                                  logic
+## 5. Streaming demonstration
 
-  Querying                SQL                     Analytical queries
+The repository includes a PySpark Structured Streaming development exercise using a file source and Delta output. It demonstrates source creation, checkpoint configuration, incremental processing with `availableNow` mode, Delta output and validation assertions.
 
-  Table format            Delta Lake              Reliable analytical
-                                                  tables and history
+This is a file-source streaming demonstration. It does not represent a continuously running production event service, and no Kafka/Event Hubs broker integration is claimed.
 
-  Reporting               Power BI                Business reporting
+Evidence: `screenshots/01_Bronze_Streaming_Ingestion/`.
 
-  Source control          GitHub                  Version control and
-                                                  documentation
+## 6. SQL and Python processing
 
-  CI validation           GitHub Actions          Repository validation
-                                                  workflow
-  -----------------------------------------------------------------------
+Python and PySpark notebooks implement ingestion, transformation and analytics. Advanced SQL exercises include:
+- Common Table Expressions (CTEs).
+- Window functions and ranking.
+- Customer segmentation.
+- Conditional aggregation.
+- Hotel revenue and performance analysis.
+- Hotel performance capstone analysis.
 
-## 4. Technology stack
+Evidence: `screenshots/05_Advanced_SQL/`.
 
-**Cloud and orchestration:** Microsoft Azure, Azure Data Factory, Azure
-Data Lake Storage Gen2, Azure Databricks and Databricks Jobs REST API.
+## 7. Data quality, reconciliation and error handling
 
-**Data engineering:** Python, PySpark, SQL, Delta Lake, Medallion
-Architecture, ETL/ELT and data quality validation.
+Data quality is addressed through validation rules, quarantine handling and reconciliation checks:
+- Missing Customer ID detection.
+- Invalid Checkout Date detection.
+- Bronze-to-Silver record reconciliation.
+- Gold aggregation and fact/dimension validation.
+- Pipeline audit logging and failure evidence.
 
-**Analytics and engineering practices:** Dimensional modelling, Spark
-execution plan analysis, partitioning, pruning, broadcast joins, Delta
-OPTIMIZE, Z-Ordering, transaction history, VACUUM dry-run, Power BI,
-GitHub and GitHub Actions.
+Evidence:
+- `screenshots/02_Silver_Transformation/`
+- `screenshots/03_Data_Quality_Validation/`
+- `screenshots/06_ADF_Orchestration_Monitoring/`
 
-## 5. Source dataset
+## 8. Orchestration and monitoring
 
-  Attribute           Value
-  ------------------- ------------------------------------
-  Dataset             Hotel booking dataset
-  Record count        100,000
-  Format              CSV
-  Currency            INR
-  Storage             Azure Data Lake Storage Gen2
-  Initial upload      Manual upload through Azure Portal
-  Processing engine   Azure Databricks
+Azure Data Factory orchestrates Databricks job execution through REST API activities. The implemented pattern includes:
+1. Retrieve an access token.
+2. Trigger a Databricks job using the Jobs REST API.
+3. Poll the Databricks run status.
+4. Track the Databricks lifecycle state.
+5. Write an audit record to ADLS Gen2.
 
-Source file:
+Project history includes successful Bronze, Silver and Gold processing/orchestration evidence, the Advanced SQL job-trigger proof of concept and Master Orchestration audit work.
 
-``` text
-bookingpulse/
-└── bronze/
-    └── bookingpulse_hotel_bookings_100k_INR.csv
-```
+**Scheduling note:** A successful triggered execution is not, by itself, proof of a recurring production schedule. Review the deployed ADF trigger configuration before describing a recurring schedule as active.
 
-> **Implementation note:** The initial source file is uploaded manually
-> to ADLS Gen2 in this version. The project does not claim a fully
-> automated source-to-lake ingestion process.
+Evidence: `screenshots/06_ADF_Orchestration_Monitoring/`.
 
-## 6. Build the environment from scratch
+## 9. Performance and Delta Lake practices
 
-The following sequence describes how to reproduce the development
-environment. Azure resource names below reflect the development
-environment used for this project. If a name is unavailable in your
-subscription, choose a globally unique alternative and update the
-relevant configuration.
+Gold notebooks and screenshot evidence cover:
+- Partitioning strategy analysis.
+- Predicate and column pruning.
+- Broadcast join optimization.
+- Logical and physical execution-plan comparison.
+- Delta `OPTIMIZE`.
+- Z-Ordering.
+- Delta transaction history.
+- `VACUUM` dry-run validation.
 
-### Step 1 --- Prerequisites
+Performance gains should be quantified only where captured before/after measurements exist.
 
-Prepare an Azure subscription, permissions to create Azure resources, an
-Azure Databricks workspace, a GitHub account, the hotel booking CSV
-dataset and Power BI Desktop if you want to explore the reporting layer.
+Evidence: `screenshots/04_Gold_Data_Modeling/`.
 
-Do not commit access tokens, passwords, connection strings, service
-principal secrets or other credentials to GitHub.
+## 10. CI/CD and deployment
 
-### Step 2 --- Create the Azure resource group
+GitHub Actions workflows provide:
+- Python syntax validation.
+- Ruff code checks.
+- Workflow YAML validation.
+- Repository structure checks.
+- Azure Data Factory ARM template deployment.
 
-In the Azure Portal, open **Resource groups**, select **Create**, choose
-your subscription and create the development resource group.
+The ADF deployment workflow uses GitHub OIDC authentication and deploys the generated ARM template from the `adf_publish` branch to the Azure resource group.
 
-``` text
-rg-bookingpulse-dev
-```
+Previously verified project evidence includes successful CI validation, successful Azure OIDC login, successful ARM deployment, successful ADLS linked-service connection testing and successful ADF validation.
 
-### Step 3 --- Create an ADLS Gen2 storage account
+The `main` branch contains project source and documentation. The `adf_publish` branch contains ADF-generated deployment artifacts.
 
-1.  Open **Storage accounts** and select **Create**.
-2.  Select the resource group and provide a globally unique storage
-    account name.
-3.  In advanced settings, enable **Hierarchical namespace**.
-4.  Complete deployment.
-5.  Create a container named `bookingpulse`.
+## 11. Power BI analytics
 
-Development storage account:
+The repository contains evidence screenshots for the BookingPulse booking dashboard and hotel analysis report.
 
-``` text
-stbookingpulsedev26
-```
+Evidence: `screenshots/07_PowerBI_Analytics/`.
 
-Logical folders:
+## 12. Repository structure
 
-``` text
-bookingpulse/
-├── bronze/
-├── silver/
-├── gold/
-└── audit/
-```
-
-Create the folders required by the notebooks and pipeline. Folder names
-and output paths must match the paths configured in the code.
-
-### Step 4 --- Upload the source CSV
-
-1.  Open the `bookingpulse` container.
-2.  Create or open the `bronze` folder.
-3.  Upload `bookingpulse_hotel_bookings_100k_INR.csv`.
-4.  Confirm that the file is visible in the container.
-
-This initial upload is manual in the current implementation.
-
-### Step 5 --- Create and configure Azure Databricks
-
-1.  Create or open an Azure Databricks workspace.
-2.  Launch the workspace.
-3.  Import or open the project notebooks from the repository.
-4.  Configure the storage paths and access method used by your
-    workspace.
-5.  Confirm that the notebook can read the source data before running
-    the transformation stages.
-
-The development implementation used Databricks Free Edition. Workspace
-capabilities and storage access options can differ by edition and
-account configuration.
-
-### Step 6 --- Configure storage access securely
-
-Databricks notebooks need access to source and output data. Configure an
-access method supported by your workspace and Azure environment.
-
-For ADF audit writes, the implementation uses the Data Factory managed
-identity with Azure Storage authentication. Assign the required storage
-data-plane role, such as **Storage Blob Data Contributor**, at the
-appropriate scope.
-
-Keep credentials out of notebooks and source control. Use managed
-identity or an approved secret-management mechanism wherever supported.
-
-### Step 7 --- Create and configure Azure Data Factory
-
-1.  Create an Azure Data Factory instance in the development resource
-    group.
-2.  Open **Author**.
-3.  Create or import the orchestration pipeline activities.
-4.  Configure the Databricks Jobs REST API Web activities.
-5.  Configure token retrieval using a secure approach suitable for the
-    environment.
-6.  Configure job status polling and audit-write activities.
-7.  Validate the pipeline and run a test execution.
-
-Development Data Factory:
-
-``` text
-adf-bookingpulse-dev-26
-```
-
-The orchestration pattern is described in Section 10.
-
-### Step 8 --- Clone the GitHub repository
-
-``` bash
-git clone https://github.com/Sayali122-lan/BookingPulse-Azure-Data-Engineering.git
-cd BookingPulse-Azure-Data-Engineering
-```
-
-Review the notebooks, workflow and screenshots before changing
-environment-specific paths.
-
-## 7. Medallion implementation
-
-### 7.1 Bronze --- raw data ingestion
-
-**Notebook:** `notebooks/BookingPulse_Bronze_Ingestion.py`
-
-Purpose: read and preserve the source booking data in the Bronze layer.
-
-Implemented work:
-
--   Read the hotel booking CSV.
--   Validate the source structure.
--   Load the 100,000 source records.
--   Retain the raw data for downstream processing.
--   Prepare the data for Silver transformations.
-
-### 7.2 Silver --- cleansing and validation
-
-**Notebook:** `notebooks/BookingPulse_Silver_Transformation.py`
-
-Purpose: convert raw booking records into clean, validated data and
-separate invalid records.
-
-Implemented checks and transformations:
-
--   Customer ID validation.
--   Checkout date validation.
--   Missing-value identification.
--   Invalid-record separation and quarantine.
--   Business transformations.
--   Data quality reconciliation.
-
-Business columns include `stay_nights`, `guest_count`,
-`booking_lead_days`, `booking_year` and `booking_month`.
-
-#### Silver data quality results
-
-  Metric                    Records
-  ----------------------- ---------
-  Source records            100,000
-  Cleaned records            99,760
-  Quarantined records           240
-  Missing Customer ID           200
-  Invalid Checkout Date          40
-
-``` text
-Source records = Cleaned records + Quarantined records
-
-100,000 = 99,760 + 240
-
-Difference = 0
-```
-
-All source records are accounted for in this reconciliation.
-
-### 7.3 Gold --- analytics and data modelling
-
-**Notebook:** `notebooks/BookingPulse_Gold_Analytics.py`
-
-Purpose: produce business-ready datasets using dimensional modelling and
-aggregations.
-
-**Dimension tables**
-
-  Table                 Purpose
-  --------------------- -------------------------------------------
-  `dim_customer`        Customer information
-  `dim_date`            Date dimension
-  `dim_date_original`   Preserved original date dimension version
-  `dim_hotel`           Hotel information
-  `dim_room`            Room information
-
-**Fact table**
-
-  Table             Purpose
-  ----------------- ---------------------------------------
-  `fact_bookings`   Booking-level transactional fact data
-
-**Aggregation tables**
-
-  Table                      Business purpose
-  -------------------------- -------------------------------
-  `agg_booking_status`       Booking status analysis
-  `agg_hotel_performance`    Hotel performance analysis
-  `agg_monthly_bookings`     Monthly booking trends
-  `agg_revenue_by_country`   Country-wise revenue analysis
-
-## 8. Advanced SQL
-
-**Notebook:** `notebooks/BookingPulse_Advanced_SQL.py`
-
-The SQL exercises demonstrate analytical query patterns used in data
-engineering and reporting:
-
--   Common Table Expressions (CTEs).
--   Window functions and ranking functions.
--   Hotel revenue analysis and ranking.
--   Customer segmentation.
--   Conditional aggregation.
--   Booking status analysis.
--   Hotel performance analysis.
--   Country-wise revenue aggregation.
-
-## 9. Delta Lake and Spark optimization
-
-The Gold layer includes optimization and investigation exercises. The
-repository contains screenshots documenting these activities.
-
-  -----------------------------------------------------------------------
-  Topic                               Purpose
-  ----------------------------------- -----------------------------------
-  Partitioning analysis               Examine data organization
-                                      strategies
-
-  Predicate and column pruning        Reduce unnecessary data scanning
-
-  Broadcast joins                     Evaluate join strategy for suitable
-                                      smaller datasets
-
-  Join execution comparison           Compare Spark execution behaviour
-
-  Logical and physical plans          Inspect query execution plans
-
-  Delta `OPTIMIZE`                    Compact Delta data files
-
-  Delta transaction history           Inspect table operations and
-                                      versions
-
-  Z-Ordering                          Demonstrate data layout
-                                      optimization
-
-  `VACUUM` dry run                    Review candidate file cleanup
-                                      without deleting files
-  -----------------------------------------------------------------------
-
-Actual performance gains depend on data volume, file layout, compute and
-query workload.
-
-## 10. Azure Data Factory orchestration
-
-Azure Data Factory integrates with Databricks using the Databricks Jobs
-REST API.
-
-### Orchestration sequence
-
-``` mermaid
-flowchart TD
-    A[Retrieve Databricks token] --> B[Trigger Bronze job]
-    B --> C[Poll Bronze run status]
-    C --> D[Write Bronze audit]
-    D --> E[Trigger Silver job]
-    E --> F[Poll Silver run status]
-    F --> G[Write Silver audit]
-    G --> H[Trigger Gold job]
-    H --> I[Poll Gold run status]
-    I --> J[Write Gold audit]
-```
-
-### REST API operations
-
-Trigger a Databricks job:
-
-``` http
-POST /api/2.2/jobs/run-now
-Content-Type: application/json
-```
-
-Example request body:
-
-``` json
-{
-  "job_id": 332427529892647
-}
-```
-
-Retrieve a job run:
-
-``` http
-GET /api/2.2/jobs/runs/get?run_id={run_id}
-```
-
-The job ID above is the Gold job ID in the development environment. Use
-the relevant job ID for each layer.
-
-### Polling pattern
-
-1.  A Web activity triggers a Databricks job.
-2.  Capture the returned Databricks `run_id`.
-3.  An Until activity polls the run status.
-4.  A Web activity inside the loop retrieves run details.
-5.  A Set Variable activity stores the lifecycle state.
-6.  A Wait activity pauses between polling attempts.
-7.  A final Web activity writes the layer audit record to ADLS Gen2.
-
-The polling loop checks terminal lifecycle states. A lifecycle state
-such as `TERMINATED` indicates that the run has ended; it does **not**,
-by itself, prove that the task succeeded. Check the Databricks run
-result state separately when validating success.
-
-### Databricks Gold job
-
-  Attribute            Value
-  -------------------- -----------------------------------
-  Job name             `JOB_BookingPulse_Gold_Analytics`
-  Job ID               `332427529892647`
-  Execution platform   Databricks Free Edition
-  Verification         Databricks Jobs interface
-
-The repository documents successful Bronze, Silver and Gold
-orchestration activity runs and Databricks execution evidence.
-
-## 11. Audit logging and monitoring
-
-The pipeline writes layer-specific JSON audit records to the ADLS Gen2
-`audit` folder.
-
-``` text
-bookingpulse/
-└── audit/
-    ├── bookingpulse_audit_<run-id>.json
-    ├── bookingpulse_silver_<run-id>.json
-    └── bookingpulse_gold_<run-id>.json
-```
-
-Example audit record:
-
-``` json
-{
-  "pipeline_name": "PL_BookingPulse_Databricks_API_Test",
-  "pipeline_run_id": "<adf-pipeline-run-id>",
-  "layer": "GOLD",
-  "databricks_run_id": "<databricks-run-id>",
-  "status": "TERMINATED",
-  "logged_at_utc": "<utc-timestamp>"
-}
-```
-
-  Field                 Description
-  --------------------- ----------------------------------
-  `pipeline_name`       ADF pipeline name
-  `pipeline_run_id`     Unique ADF pipeline execution ID
-  `layer`               Processing layer
-  `databricks_run_id`   Databricks execution run ID
-  `status`              Databricks lifecycle status
-  `logged_at_utc`       Audit timestamp in UTC
-
-**Important:** The audit `status` field records the lifecycle state used
-by this implementation. Verify the Databricks result state in the Jobs
-interface to distinguish successful completion from a failed task.
-
-## 12. Streaming ingestion exercise
-
-**Notebook:** `notebooks/BookingPulse_Streaming_Ingestion.py`
-
-The repository includes a development-level streaming exercise with
-evidence for:
-
--   Streaming source creation.
--   Streaming ingestion.
--   Checkpoint verification.
--   Streaming data validation.
--   Streaming execution.
-
-This is not a production integration with Azure Event Hubs or Apache
-Kafka. A production event broker and end-to-end streaming orchestration
-are future enhancements.
-
-## 13. Power BI reporting
-
-Power BI is used as the reporting and visualization layer for the
-curated booking data.
-
-The repository includes dashboard and hotel analysis screenshots.
-Reporting focus includes hotel performance, booking trends, revenue
-analysis and business-level insights.
-
-The Power BI layer consumes analytical outputs from the Gold model.
-Review the repository screenshots for the actual report pages and
-visuals.
-
-## 14. Repository structure
-
-``` text
+```text
 BookingPulse-Azure-Data-Engineering/
-│
 ├── .github/
 │   └── workflows/
-│       └── ci.yml
-│
+├── adf/
+│   └── arm-template/
 ├── notebooks/
-│   ├── BookingPulse_Advanced_SQL.py
-│   ├── BookingPulse_Bronze_Ingestion.py
-│   ├── BookingPulse_Gold_Analytics.py
-│   ├── BookingPulse_Silver_Transformation.py
-│   └── BookingPulse_Streaming_Ingestion.py
-│
 ├── screenshots/
-│   ├── ADF orchestration and execution evidence
-│   ├── Bronze ingestion evidence
-│   ├── Silver transformation and quarantine evidence
-│   ├── Gold modelling and aggregation evidence
-│   ├── Spark and Delta optimization evidence
-│   ├── Advanced SQL evidence
-│   ├── Streaming evidence
-│   └── Power BI evidence
-│
+│   ├── 01_Bronze_Streaming_Ingestion/
+│   ├── 02_Silver_Transformation/
+│   ├── 03_Data_Quality_Validation/
+│   ├── 04_Gold_Data_Modeling/
+│   ├── 05_Advanced_SQL/
+│   ├── 06_ADF_Orchestration_Monitoring/
+│   └── 07_PowerBI_Analytics/
+├── factory/
 ├── .gitignore
 ├── LICENSE
 └── README.md
 ```
 
-For exact screenshot filenames, open the [`screenshots/`](screenshots/)
-folder in the repository.
+The `adf_publish` branch contains the ADF-generated factory deployment export, including ARM templates and generated linked-template assets.
 
-## 15. GitHub Actions validation
+## 13. Evidence index
 
-The repository contains a GitHub Actions workflow at
-`.github/workflows/ci.yml`.
+| Evaluation area | Evidence location |
+|---|---|
+| Batch and streaming ingestion | `screenshots/01_Bronze_Streaming_Ingestion/` |
+| ETL/ELT and Silver transformations | `screenshots/02_Silver_Transformation/` |
+| Data quality and validation | `screenshots/03_Data_Quality_Validation/` |
+| Data modelling and Gold analytics | `screenshots/04_Gold_Data_Modeling/` |
+| Advanced SQL | `screenshots/05_Advanced_SQL/` |
+| Orchestration, monitoring and errors | `screenshots/06_ADF_Orchestration_Monitoring/` |
+| Power BI analytics | `screenshots/07_PowerBI_Analytics/` |
+| Source code | `notebooks/` |
+| CI/CD workflows | `.github/workflows/` |
+| ADF deployment export | `adf_publish` branch |
 
-The workflow is configured for Python and YAML validation. It supports
-repository quality checks when changes are pushed to GitHub.
+## 14. Mapping to the 12 evaluation areas
 
-This workflow is a CI validation step. It does not currently represent
-automated deployment of Azure resources, ADF pipelines or Databricks
-jobs.
+| # | Evaluation area | Project implementation |
+|---:|---|---|
+| 1 | Data ingestion and extraction (Batch and Streaming) | Batch CSV ingestion and Structured Streaming file-source demonstration. |
+| 2 | ETL/ELT pipeline development | Bronze, Silver and Gold processing notebooks and ADF orchestration. |
+| 3 | Data cleaning, transformation and validation | Silver cleansing, business columns, quarantine and reconciliation. |
+| 4 | SQL and advanced database concepts | CTEs, window functions, ranking, conditional aggregation and analytical queries. |
+| 5 | Python-based data processing | Python and PySpark notebooks. |
+| 6 | Data warehousing and data modelling | Gold dimensions, fact table and analytical aggregates. |
+| 7 | Cloud-based data engineering architecture | ADLS Gen2, Databricks, ADF and Power BI on Azure. |
+| 8 | Workflow orchestration and scheduling | ADF REST API job trigger, polling and audit; verify active schedule triggers separately. |
+| 9 | Data quality monitoring and error handling | Quarantine, reconciliation, audit logs and pipeline failure evidence. |
+| 10 | Pipeline performance optimization and scalability | Partitioning, pruning, broadcast joins, execution plans and Delta optimization exercises. |
+| 11 | CI/CD, automation and deployment | GitHub Actions CI, OIDC authentication and ADF ARM deployment. |
+| 12 | Documentation and end-to-end architecture design | README, architecture diagram, notebooks and categorized execution evidence. |
 
-## 16. Azure development environment
+## 15. Suggested end-to-end demonstration
 
-  Resource               Development configuration
-  ---------------------- ------------------------------------
-  Resource group         `rg-bookingpulse-dev`
-  Azure Data Factory     `adf-bookingpulse-dev-26`
-  Storage account        `stbookingpulsedev26`
-  Storage container      `bookingpulse`
-  Databricks workspace   BookingPulse development workspace
-  Subscription           Azure Free Trial
-  Databricks edition     Free Edition
+1. Explain the business problem and architecture.
+2. Show the Bronze source dataset and ingestion evidence.
+3. Explain Silver processing and the 99,760 valid / 240 quarantined outcome.
+4. Demonstrate quarantine and reconciliation checks.
+5. Review Gold dimensions, fact table and analytical aggregates.
+6. Run selected advanced SQL examples.
+7. Show the Structured Streaming file-source demonstration and checkpoint evidence.
+8. Show ADF orchestration, Databricks job execution, polling and audit output.
+9. Review performance optimization evidence.
+10. Present Power BI dashboard screenshots.
+11. Show GitHub CI validation and successful ADF ARM deployment evidence.
 
-Resource names, regions and workspace capabilities may need to be
-adapted when reproducing the project in another Azure subscription.
+## 16. Scope and implementation notes
 
-## 17. Execution order --- from source data to reporting
+- Initial Bronze CSV upload is manual; do not describe source landing as fully automated.
+- Streaming is demonstrated with Spark Structured Streaming file input; do not describe it as production Kafka/Event Hubs streaming.
+- Confirm ADF trigger configuration before claiming recurring scheduling is active.
+- Successful CI and ARM deployment runs verify those executions; do not imply every future repository change is automatically deployed unless the workflow configuration supports it.
+- Use captured before/after measurements when making quantified performance claims.
 
-Use this order when demonstrating the project:
+## 17. Conclusion
 
-1.  Confirm that the source CSV is present in the ADLS Gen2 Bronze
-    folder.
-2.  Run the Bronze ingestion notebook and verify the source record
-    count.
-3.  Run the Silver transformation notebook.
-4.  Review cleaned and quarantined records and confirm the
-    reconciliation.
-5.  Run the Gold analytics notebook.
-6.  Validate the dimension, fact and aggregation tables.
-7.  Run the Advanced SQL notebook and review analytical query outputs.
-8.  Review the Databricks job configurations and execution results.
-9.  Run the ADF orchestration and inspect activity execution details.
-10. Confirm that the layer audit JSON records are written to ADLS Gen2.
-11. Review the streaming development notebook and its
-    checkpoint/validation evidence.
-12. Open the Power BI report and explain the business insights.
-
-The current source upload and some Databricks-to-ADLS export steps are
-manual. Follow the notebook's configured paths and the actual
-environment setup when executing each stage.
-
-## 18. Execution evidence
-
-Screenshots are maintained in the `screenshots/` folder. The repository
-includes evidence for:
-
--   Bronze ingestion success.
--   Silver business transformations.
--   Silver quarantine results.
--   Data quality reconciliation.
--   Gold dimension and fact table validation.
--   Gold aggregation reconciliation.
--   Broadcast join and join execution comparison.
--   Partitioning and predicate/column pruning.
--   Delta optimization, transaction history, Z-Ordering and VACUUM dry
-    run.
--   Advanced SQL exercises.
--   Streaming source, ingestion, checkpoint and validation.
--   ADF orchestration workflow, job execution and pipeline run history.
--   Power BI dashboard and hotel analysis.
-
-Use the screenshots alongside the notebooks; screenshots are supporting
-evidence, while the notebooks contain the implementation.
-
-## 19. Current implementation scope and limitations
-
-  -----------------------------------------------------------------------
-  Area                                Current implementation
-  ----------------------------------- -----------------------------------
-  Batch source data                   100,000-record CSV
-
-  Initial source ingestion            Manual upload to ADLS Gen2
-
-  Bronze processing                   Implemented
-
-  Silver cleansing and validation     Implemented
-
-  Quarantine and reconciliation       Implemented
-
-  Gold dimensional model and          Implemented
-  aggregations                        
-
-  Advanced SQL                        Implemented
-
-  ADF Databricks REST API             Implemented and tested
-  orchestration                       
-
-  Layer-wise audit logging            Implemented
-
-  Spark and Delta optimization        Implemented with repository
-  exercises                           evidence
-
-  Streaming                           Development-level exercise
-
-  Power BI                            Dashboard/report evidence included
-
-  GitHub Actions                      CI validation workflow configured
-
-  Azure infrastructure deployment     Not implemented
-  through CI/CD                       
-
-  Production event broker integration Not implemented
-
-  Production scheduling and alerting  Future enhancement
-  -----------------------------------------------------------------------
-
-## 20. Future enhancements
-
--   Automate source ingestion using ADF or an event-driven ingestion
-    pattern.
--   Automate Databricks output delivery to ADLS Gen2.
--   Integrate Azure Event Hubs or Kafka for production streaming.
--   Add production-grade monitoring, alerting and operational
-    dashboards.
--   Add richer data quality metrics and failure notifications.
--   Implement environment-specific infrastructure and pipeline
-    deployment.
--   Extend GitHub Actions from validation to controlled deployment.
--   Automate Power BI dataset refresh.
--   Strengthen identity, secret management and access governance.
-
-## 21. Skills demonstrated
-
-Azure cloud data engineering, Azure Data Factory, ADLS Gen2, Azure
-Databricks, Databricks Jobs REST API, Python, PySpark, advanced SQL,
-Delta Lake, Medallion Architecture, ETL/ELT, data quality validation,
-quarantine and reconciliation, dimensional modelling, REST API
-integration, workflow orchestration, JSON audit logging, Spark
-optimization, Power BI, GitHub, GitHub Actions CI validation and
-end-to-end technical documentation.
-
-## 22. Project repository
-
-**GitHub:**
-https://github.com/Sayali122-lan/BookingPulse-Azure-Data-Engineering
-
-The repository contains the project notebooks, CI workflow, execution
-screenshots and this documentation.
-
-## 23. License
-
-This project is licensed under the MIT License. See [LICENSE](LICENSE)
-for details.
-
-------------------------------------------------------------------------
-
-**BookingPulse Azure --- Turning Hotel Booking Data into Business
-Insights Through Cloud Data Engineering.**
+BookingPulse brings together cloud data storage, distributed processing, data quality, dimensional modelling, analytical SQL, orchestration, Delta Lake optimization, CI/CD and reporting in one portfolio project. It provides source notebooks, categorized execution evidence and an end-to-end architecture narrative aligned to the 12 requested data engineering evaluation areas.
